@@ -1,3 +1,4 @@
+<meta charset="utf-8">
 <title>APIx Statistical Portal</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -760,10 +761,17 @@ function adoptDaily(daily){
 
 async function goLive(){
   if (!SUPABASE.url || !SUPABASE.key) return {live:false, why:"not configured"};
-  const since = new Date(Date.now() - SUPABASE.days * 864e5);
+  // The history window ends on the last day the page shows, not today: pinned
+  // to a closed segment, a window counted back from today drifts past it, the
+  // fetch comes back empty and the page silently falls back to sample rows.
+  const until = DISPLAY_UNTIL ? new Date(DISPLAY_UNTIL + "T00:00:00Z") : new Date();
+  const since = new Date(until.getTime() - SUPABASE.days * 864e5);
+  const dayRange = DISPLAY_UNTIL
+    ? {and: `(day.gte.${isoDay(since)},day.lte.${DISPLAY_UNTIL})`}
+    : {day: `gte.${isoDay(since)}`};
 
   const [daily, recent, runs, hourly, carriers, health] = await Promise.all([
-    rest("fares_daily", {select:"*", day:`gte.${isoDay(since)}`, order:"day.asc", limit:5000}),
+    rest("fares_daily", {select:"*", ...dayRange, order:"day.asc", limit:5000}),
     rest("fares", {select:"origin,destination,carrier,source,advance_window_days,base_fare," +
                           "taxes,udf,convenience_fee,total_fare,model_used,scraped_at",
                    order:"scraped_at.desc", limit:SUPABASE.recent}),
